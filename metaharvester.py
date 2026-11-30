@@ -84,22 +84,21 @@ class SearchHarvester:
         self.delay = delay
 
     async def search_duckduckgo(self, filetype: str, max_results: int) -> Set[str]:
-        """Harvest URLs using DuckDuckGo HTML endpoint."""
+        """Harvest URLs using DuckDuckGo Lite endpoint (clean HTML, direct links)."""
         urls = set()
         query = f"filetype:{filetype} site:{self.domain}"
-        endpoint = "https://html.duckduckgo.com/html/"
+        endpoint = "https://lite.duckduckgo.com/lite/"
         headers = {
             "User-Agent": USER_AGENTS[0],
-            "Referer": "https://duckduckgo.com/",
             "Content-Type": "application/x-www-form-urlencoded",
         }
-        data = {"q": query, "b": ""}
+        data = {"q": query}
 
         try:
             async with self.session.post(endpoint, data=data, headers=headers) as resp:
                 if resp.status == 200:
                     html = await resp.text()
-                    matches = re.findall(r'href="//duckduckgo\.com/l/\?uddg=([^"&]+)', html)
+                    matches = re.findall(r'<a[^>]+href=[\"\']([^\"\']+)[\"\'][^>]*class=[\"\']result-link[\"\']', html)
                     for match in matches:
                         decoded = urllib.parse.unquote(match)
                         if f".{filetype}" in decoded.lower() and self.domain in decoded.lower():
@@ -323,6 +322,7 @@ class MetaHarvesterEngine:
 
     def __init__(self, args):
         self.domain = args.domain
+        self.local_dir = args.local_dir
         self.filetypes = args.file_types.split(",")
         self.max_results = args.search_max
         self.download_files = args.download_files
@@ -334,6 +334,27 @@ class MetaHarvesterEngine:
         self.wordlist_file = args.user_wordlist
 
     async def run(self):
+        # Support direct local directory analysis (offline mode / local lab)
+        if self.local_dir:
+            if not os.path.exists(self.local_dir):
+                if console:
+                    console.print(f"[red][-] Directory {self.local_dir} does not exist.[/red]")
+                return
+
+            if console:
+                console.print(f"[*] Analyzing local document folder: [bold blue]{self.local_dir}[/bold blue]...")
+
+            valid_downloads = []
+            for root, _, files in os.walk(self.local_dir):
+                for f in files:
+                    ext = f.split(".")[-1].lower()
+                    if ext in [ft.strip().lower() for ft in self.filetypes]:
+                        full_p = os.path.join(root, f)
+                        valid_downloads.append((f"local://{f}", full_p))
+
+            self.process_metadata(valid_downloads)
+            return
+
         os.makedirs(self.output_dir, exist_ok=True)
 
         connector = None
@@ -376,32 +397,35 @@ class MetaHarvesterEngine:
                 console.print(f"[+] Successfully downloaded [bold green]{len(valid_downloads)}[/bold green] documents.")
                 console.print(f"[+] Total data transferred: [bold]{downloader.total_downloaded_bytes / (1024*1024):.2f} MB[/bold]\n")
 
-            if console:
-                console.print("[*] Analyzing metadata & profiling users...")
+            self.process_metadata(valid_downloads)
 
-            analyzed_docs: List[DocumentMetadata] = []
-            usernames: Set[str] = set()
-            software_set: Set[str] = set()
-            internal_paths: Set[str] = set()
+    def process_metadata(self, valid_downloads):
+        if console:
+            console.print("[*] Analyzing metadata & profiling users...")
 
-            for url, file_path in valid_downloads:
-                doc = MetadataExtractor.analyze(file_path, url)
-                analyzed_docs.append(doc)
+        analyzed_docs: List[DocumentMetadata] = []
+        usernames: Set[str] = set()
+        software_set: Set[str] = set()
+        internal_paths: Set[str] = set()
 
-                if doc.author:
-                    clean_user = re.sub(r'[\r\n\t]', '', doc.author).strip()
-                    if clean_user and len(clean_user) < 50:
-                        usernames.add(clean_user)
+        for url, file_path in valid_downloads:
+            doc = MetadataExtractor.analyze(file_path, url)
+            analyzed_docs.append(doc)
 
-                if doc.creator_tool:
-                    software_set.add(doc.creator_tool)
-                if doc.producer:
-                    software_set.add(doc.producer)
-                for p in doc.internal_paths:
-                    internal_paths.add(p)
+            if doc.author:
+                clean_user = re.sub(r'[\r\n\t]', '', doc.author).strip()
+                if clean_user and len(clean_user) < 50:
+                    usernames.add(clean_user)
 
-            self.display_summary(analyzed_docs, usernames, software_set, internal_paths)
-            self.export_data(analyzed_docs, usernames)
+            if doc.creator_tool:
+                software_set.add(doc.creator_tool)
+            if doc.producer:
+                software_set.add(doc.producer)
+            for p in doc.internal_paths:
+                internal_paths.add(p)
+
+        self.display_summary(analyzed_docs, usernames, software_set, internal_paths)
+        self.export_data(analyzed_docs, usernames)
 
     def display_summary(self, docs, usernames, software_set, internal_paths):
         if not console:
@@ -458,7 +482,8 @@ def main():
     parser = argparse.ArgumentParser(
         description="MetaHarvester - Next-Gen Asynchronous Document & Metadata Recon Engine"
     )
-    parser.add_argument("-d", "--domain", dest="domain", required=True, help="Target domain (e.g. example.com)")
+    parser.add_argument("-d", "--domain", dest="domain", default=None, help="Target domain (e.g. example.com)")
+    parser.add_argument("--local-dir", dest="local_dir", default=None, help="Analyze metadata from an existing local folder of documents")
     parser.add_argument("-t", "--types", dest="file_types", default="pdf,docx,xlsx,pptx", help="Comma-separated file extensions (default: pdf,docx,xlsx,pptx)")
     parser.add_argument("-l", "--limit", dest="search_max", type=int, default=25, help="Max results to fetch per filetype (default: 25)")
     parser.add_argument("-o", "--output", dest="save_directory", default="./downloads", help="Directory to save downloaded files")
