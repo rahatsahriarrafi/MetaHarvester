@@ -46,6 +46,8 @@ except ImportError:
 
 try:
     import pypdf
+    import logging
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
 except ImportError:
     pypdf = None
 
