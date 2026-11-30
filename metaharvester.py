@@ -138,6 +138,45 @@ class SearchHarvester:
                 break
         return urls
 
+    async def crawl_target_site(self, filetypes: List[str], max_pages: int = 15) -> Dict[str, Set[str]]:
+        """Direct fallback spider: Crawls target website directly if search engines return 0 links or block IP."""
+        found_by_type = {ft.lower(): set() for ft in filetypes}
+        clean_domain = self.domain.replace("https://", "").replace("http://", "").strip("/")
+        start_urls = [f"https://{clean_domain}", f"https://www.{clean_domain}"]
+        
+        visited = set()
+        queue = list(start_urls)
+        
+        headers = {"User-Agent": USER_AGENTS[0]}
+        
+        while queue and len(visited) < max_pages:
+            curr = queue.pop(0)
+            if curr in visited:
+                continue
+            visited.add(curr)
+            
+            try:
+                async with self.session.get(curr, headers=headers, timeout=aiohttp.ClientTimeout(total=6), ssl=False) as resp:
+                    if resp.status != 200 or "text/html" not in resp.headers.get("Content-Type", ""):
+                        continue
+                    html = await resp.text()
+                    
+                    # Extract all hrefs
+                    raw_links = re.findall(r'href=[\"\']([^\"\'#\s]+)[\"\']', html)
+                    for raw in raw_links:
+                        absolute = urllib.parse.urljoin(curr, raw)
+                        clean = absolute.split("?")[0].split("#")[0]
+                        ext = clean.split(".")[-1].lower()
+                        
+                        if ext in found_by_type and clean_domain in clean:
+                            found_by_type[ext].add(absolute)
+                        elif clean_domain in absolute and len(queue) < 60:
+                            if absolute not in visited and not any(clean.endswith("." + skip) for skip in ["png", "jpg", "jpeg", "css", "js", "svg", "woff", "gif"]):
+                                queue.append(absolute)
+            except Exception:
+                pass
+        return found_by_type
+
     async def harvest_all(self, filetypes: List[str], max_results: int) -> Dict[str, List[str]]:
         results = {}
         for ft in filetypes:
@@ -153,8 +192,21 @@ class SearchHarvester:
             results[ft] = list(combined_urls)[:max_results]
 
             if console:
-                console.print(f"[+] Found [bold green]{len(results[ft])}[/bold green] .{ft} links.")
+                console.print(f"[+] Found [bold green]{len(results[ft])}[/bold green] .{ft} links from search engines.")
             await asyncio.sleep(self.delay)
+
+        # Fallback Spider: If search engines found 0 results across all requested types, crawl target directly
+        total_found = sum(len(v) for v in results.values())
+        if total_found == 0:
+            if console:
+                console.print(f"[bold yellow][*] Search engines returned 0 results (bot wall or unindexed). Activating direct target crawler for {self.domain}...[/bold yellow]")
+            spider_results = await self.crawl_target_site(filetypes, max_pages=20)
+            for ft, links in spider_results.items():
+                if links:
+                    results[ft] = list(links)[:max_results]
+                    if console:
+                        console.print(f"[+] Direct crawler uncovered [bold green]{len(results[ft])}[/bold green] .{ft} documents directly on target site.")
+
         return results
 
 
