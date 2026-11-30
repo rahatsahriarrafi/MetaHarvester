@@ -35,6 +35,12 @@ pip install -r requirements.txt
 chmod +x metaharvester.py
 ```
 
+### 🔄 Updating MetaHarvester
+To update your local installation to the latest GitHub release at any time, run:
+```bash
+./update.sh
+```
+
 ---
 
 ## 🚀 Quick Start
