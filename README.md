@@ -1,6 +1,8 @@
 # MetaHarvester
 
 <p align="center">
+  <img src="logo.png" alt="MetaHarvester Logo" width="180">
+  <br>
   <b>Next-Generation Asynchronous Document & Metadata Reconnaissance Engine</b>
   <br>
   <i>Designed as a modern, high-speed, anti-blocking successor to Metagoofil.</i>
