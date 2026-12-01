@@ -550,6 +550,12 @@ def main():
 
     args = parser.parse_args()
 
+    # Validate that at least one target input is specified
+    if not args.domain and not args.local_dir:
+        parser.print_help()
+        print("\n[!] Error: You must specify either a target domain (-d / --domain) or a local folder (--local-dir).")
+        sys.exit(1)
+
     engine = MetaHarvesterEngine(args)
     try:
         asyncio.run(engine.run())
