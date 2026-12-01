@@ -532,7 +532,35 @@ class MetaHarvesterEngine:
                 console.print(f"[+] CSV summary report saved: [bold green]{self.export_csv}[/bold green]")
 
 
+ASCII_BANNER = r"""[bold cyan]
+  __  __      _        _   _                                _            
+ |  \/  | ___| |_ __ _| | | | __ _ _ ____   _____  ___| |_ ___ _ __ 
+ | |\/| |/ _ \ __/ _` | |_| |/ _` | '__\ \ / / _ \/ __| __/ _ \ '__|
+ | |  | |  __/ || (_| |  _  | (_| | |   \ V /  __/\__ \ ||  __/ |   
+ |_|  |_|\___|\__\__,_|_| |_|\__,_|_|    \_/ \___||___/\__\___|_|   [/bold cyan]
+[bold green]       Next-Gen Asynchronous Document & Metadata Recon Engine       [/bold green]
+[dim]          Developed by Rahat Sahriar Rafi (@rahatsahriarrafi)       [/dim]
+"""
+
+
+def print_banner():
+    if console:
+        console.print(ASCII_BANNER)
+    else:
+        plain = r"""
+  __  __      _        _   _                                _            
+ |  \/  | ___| |_ __ _| | | | __ _ _ ____   _____  ___| |_ ___ _ __ 
+ | |\/| |/ _ \ __/ _` | |_| |/ _` | '__\ \ / / _ \/ __| __/ _ \ '__|
+ | |  | |  __/ || (_| |  _  | (_| | |   \ V /  __/\__ \ ||  __/ |   
+ |_|  |_|\___|\__\__,_|_| |_|\__,_|_|    \_/ \___||___/\__\___|_|   
+       Next-Gen Asynchronous Document & Metadata Recon Engine       
+          Developed by Rahat Sahriar Rafi (@rahatsahriarrafi)       
+"""
+        print(plain)
+
+
 def main():
+    print_banner()
     parser = argparse.ArgumentParser(
         description="MetaHarvester - Next-Gen Asynchronous Document & Metadata Recon Engine"
     )
